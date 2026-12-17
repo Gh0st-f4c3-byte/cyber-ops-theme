@@ -40,7 +40,7 @@ Choose your own `--alias` and `--team` (`blue`, `red`, or `purple`):
 
 ## What Gets Configured
 
-- **Terminal (`Ghostty` + `Zsh` + `Oh My Posh`)**: Installs dependencies, sets Zsh as your login shell, configures a minimalist prompt with `YYYY-MM-DD HH:MM:SS`, source IP, and active target, and auto-detects VMs to keep idle CPU at 0%.
+- **Terminal (`Ghostty` + `Zsh` + `Oh My Posh`)**: Installs dependencies, sets Zsh as your login shell, enables a glowing neon cursor trail shader, and configures a minimalist prompt with `YYYY-MM-DD HH:MM:SS`, source IP, and active target.
 - **Custom Tool Blinking (`theme-blinking`)**: Runs a `0.35s` shader pulse when launching registered security tools. You control which tools blink.
 - **Floating Evidence Widget (`cyber-evidence`)**: Always-on-top draggable timestamp, IP, and target overlay for web browser and report screenshots.
 - **Desktop, Explorer & Browser**: Dark minimalist GTK3/GTK4 styling, subtle team-colored lines in Files/Thunar and Firefox, compact dock, and a `rofi` window switcher on Kali.
@@ -64,7 +64,7 @@ Choose your own `--alias` and `--team` (`blue`, `red`, or `purple`):
 | `set-alias <name>` | Change your operator alias live. |
 | `evidence-stamp [note]` | Print a formatted timestamp, source IP, and target box in the terminal. |
 | `cyber-mode course` / `ops` | Increase terminal contrast (`0.94`) and enable Desktop Do-Not-Disturb for classes or demos. |
-| `cyber-fx on` / `subtle` / `off` / `test` | Control or test the reactive terminal shader effects. |
+| `cyber-fx on` / `subtle` / `lite` / `off` / `test` | Control the cursor glow trail and reactive tool pulse (`lite` disables idle trail on low-RAM VMs). |
 
 ---
 

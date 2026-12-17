@@ -180,7 +180,7 @@ _cyber_trigger_pulse() {
     (
       command sleep 0.35
       local idle_src="$_CYBER_SHADER_DIR/idle.glsl"
-      if [[ "$CYBER_FX" == "off" ]] || (command systemd-detect-virt --vm --quiet 2>/dev/null); then
+      if [[ "$CYBER_FX" == "off" || "$CYBER_FX" == "lite" ]]; then
         idle_src="$_CYBER_SHADER_DIR/passthrough.glsl"
       fi
       local dst="$_CYBER_SHADER_DIR/active.glsl"
@@ -428,11 +428,12 @@ cyber-mode() {
 
 cyber-fx() {
   case "${1:-status}" in
-    on)     export CYBER_FX="on"; _cyber_save_state; _cyber_p "%F{${_CYBER_PRI}}⚡%f Shader FX: %BON%b" ;;
-    subtle) export CYBER_FX="subtle"; _cyber_save_state; _cyber_p "%F{${_CYBER_PRI}}◈%f Shader FX: %BSUBTLE%b" ;;
+    on)     export CYBER_FX="on"; _cyber_save_state; _cyber_set_shader "idle.glsl"; _cyber_p "%F{${_CYBER_PRI}}⚡%f Shader FX: %BON%b (cursor glow trail + tool pulse)" ;;
+    subtle) export CYBER_FX="subtle"; _cyber_save_state; _cyber_set_shader "idle.glsl"; _cyber_p "%F{${_CYBER_PRI}}◈%f Shader FX: %BSUBTLE%b (cursor glow trail + pulse, no banner)" ;;
+    lite)   export CYBER_FX="lite"; _cyber_save_state; _cyber_set_shader "passthrough.glsl"; _cyber_p "%F{#94a3b8}○%f Shader FX: %BLITE%b (low-RAM VM mode: pulse only, no idle trail)" ;;
     off)    export CYBER_FX="off"; _cyber_save_state; _cyber_set_shader "passthrough.glsl"; _cyber_p "○ Shader FX: %BOFF%b" ;;
     test)   local prev="$CYBER_FX"; export CYBER_FX="on"; _cyber_trigger_pulse "${2:-$CYBER_TEAM}" "demo-tool"; export CYBER_FX="$prev" ;;
-    *)      _cyber_p "Usage: cyber-fx [on|subtle|off|test red|test blue]" ;;
+    *)      _cyber_p "Usage: cyber-fx [on|subtle|lite|off|test red|test blue]" ;;
   esac
 }
 

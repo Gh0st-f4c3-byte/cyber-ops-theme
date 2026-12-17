@@ -133,13 +133,14 @@ export PATH="$LOCAL_BIN:/usr/local/bin:/usr/sbin:/sbin:$PATH"
 # 1. Install Dependencies
 if (( INSTALL_DEPS == 1 )); then
   if command -v apt-get >/dev/null 2>&1; then
-    echo "  [1/6] Installing system packages..."
+    echo "  [1/6] Updating APT cache & installing system packages..."
+    run_sudo apt-get update -qq
+
     APT_PKGS=(zsh tmux fzf bat curl wget unzip xz-utils tar fontconfig git ca-certificates
               python3 python3-gi gir1.2-gtk-3.0 rofi plymouth plymouth-themes dbus-x11 dconf-cli libglib2.0-bin)
     [[ "$DE_NAME" == *XFCE* || "$OS_ID" == "kali" ]] && APT_PKGS+=(xfce4-genmon-plugin)
     apt-cache show ghostty >/dev/null 2>&1 && APT_PKGS+=(ghostty)
 
-    run_sudo apt-get update -qq
     DEBIAN_FRONTEND=noninteractive run_sudo apt-get install -y -qq "${APT_PKGS[@]}" || {
       for pkg in "${APT_PKGS[@]}"; do
         DEBIAN_FRONTEND=noninteractive run_sudo apt-get install -y -qq "$pkg" 2>/dev/null || true
@@ -147,22 +148,31 @@ if (( INSTALL_DEPS == 1 )); then
     }
   fi
 
-  # Ghostty for Kali / Debian if not present in base APT
+  # Fallback Ghostty installation for Ubuntu / Debian / Kali if not installed via base APT
   if ! command -v ghostty >/dev/null 2>&1; then
     echo "  [2/6] Installing Ghostty terminal..."
     ARCH_DEB="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
-    if [[ "$OS_ID" == "kali" || "$OS_ID" == "debian" ]]; then
-      DEB_URL="$(python3 - "$ARCH_DEB" <<'PY' 2>/dev/null || true
+    CODENAME="$(. /etc/os-release 2>/dev/null && echo "${VERSION_CODENAME:-}" || true)"
+    if [[ "$OS_ID" == "ubuntu" || "$OS_ID" == "kali" || "$OS_ID" == "debian" ]]; then
+      DEB_URL="$(python3 - "$ARCH_DEB" "$OS_ID" "$CODENAME" <<'PY' 2>/dev/null || true
 import json, sys, urllib.request
-arch = sys.argv[1]
-req = urllib.request.Request("https://api.github.com/repos/dariogriffo/ghostty-debian/releases/latest",
-                             headers={"User-Agent": "cyber-ops-theme"})
+arch, os_id, codename = sys.argv[1], sys.argv[2], sys.argv[3]
+req = urllib.request.Request(
+    "https://api.github.com/repos/dariogriffo/ghostty-debian/releases/latest",
+    headers={"User-Agent": "cyber-ops-theme"}
+)
 data = json.loads(urllib.request.urlopen(req, timeout=15).read().decode())
 urls = [a["browser_download_url"] for a in data.get("assets", [])]
-for suite in ("forky", "sid", "trixie"):
+if os_id == "ubuntu":
+    suites = [s for s in (codename, "resolute", "questing", "plucky", "noble") if s]
+    suffixes = (f"_{arch}_ubu.deb", f"_{arch}.deb")
+else:
+    suites = [s for s in ("forky", "sid", "trixie", codename) if s]
+    suffixes = (f"_{arch}.deb",)
+for suite in suites:
     for u in urls:
         name = u.rsplit("/", 1)[-1]
-        if name.startswith("ghostty_") and f".{suite}_{arch}.deb" in name:
+        if name.startswith("ghostty_") and f".{suite}" in name and any(name.endswith(sfx) for sfx in suffixes):
             print(u); raise SystemExit(0)
 PY
 )"
@@ -173,6 +183,14 @@ PY
         fi
         rm -f "$TMP_GDEB"
       fi
+    fi
+    if ! command -v ghostty >/dev/null 2>&1 && command -v snap >/dev/null 2>&1; then
+      run_sudo snap install ghostty --classic 2>/dev/null || true
+    fi
+    if command -v ghostty >/dev/null 2>&1; then
+      echo "  [2/6] ✔ Ghostty installed ($(command -v ghostty))"
+    else
+      echo "  [!] Warning: Ghostty could not be installed automatically. Install it manually and re-run ./install.sh --no-deps."
     fi
   fi
 

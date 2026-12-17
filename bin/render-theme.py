@@ -78,7 +78,7 @@ palette = 14=#67e8f9
 palette = 15=#f8fafc
 """, encoding="utf-8")
 
-    (shaders_dir / "idle.glsl").write_text(f"""// Cyber-Ops Theme — Minimalist Cursor Trail ({t['badge']})
+    (shaders_dir / "idle.glsl").write_text(f"""// Cyber-Ops Theme — Glowing Neon Cursor Trail ({t['badge']})
 float segProj(vec2 p, vec2 a, vec2 b, out float h) {{
     vec2 pa = p - a, ba = b - a;
     h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
@@ -89,34 +89,34 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {{
     vec4 base = texture(iChannel0, uv);
     vec3 col = base.rgb;
     float alpha = base.a;
-    float t = clamp((iTime - iTimeCursorChange) / 0.15, 0.0, 1.0);
+    float t = clamp((iTime - iTimeCursorChange) / 0.18, 0.0, 1.0);
     if (t < 1.0) {{
         vec2 cur = vec2(iCurrentCursor.x + iCurrentCursor.z * 0.5, iCurrentCursor.y - iCurrentCursor.w * 0.5);
         vec2 prv = vec2(iPreviousCursor.x + iPreviousCursor.z * 0.5, iPreviousCursor.y - iPreviousCursor.w * 0.5);
-        if (length(cur - prv) > 2.5) {{
+        if (length(cur - prv) > 2.0) {{
             float inv = 1.0 - t;
             vec2 tail = mix(prv, cur, 1.0 - inv * inv * inv);
             float h = 0.0;
             float d = segProj(fragCoord, tail, cur, h);
-            float rad = mix(max(iCurrentCursor.z * 0.50, iCurrentCursor.w * 0.28) * 0.20,
-                            max(iCurrentCursor.z * 0.50, iCurrentCursor.w * 0.28), h);
+            float baseRad = max(iCurrentCursor.z * 0.55, iCurrentCursor.w * 0.34);
+            float rad = mix(baseRad * 0.22, baseRad, h);
             float fade = 1.0 - t;
-            float intensity = clamp(smoothstep(rad, 0.0, d) * fade * 0.68 + smoothstep(rad * 2.0, 0.0, d) * fade * 0.35, 0.0, 0.80);
-            col = mix(col, mix({t['secondary_glsl']}, {t['primary_glsl']}, smoothstep(0.0, 0.85, h)), intensity);
-            alpha = max(alpha, intensity * 0.78);
+            float core = smoothstep(rad, 0.0, d) * fade;
+            float halo = smoothstep(rad * 2.5, 0.0, d) * fade * 0.48;
+            float intensity = clamp(core * 0.78 + halo, 0.0, 0.90);
+            vec3 trailCol = mix({t['secondary_glsl']}, {t['primary_glsl']}, smoothstep(0.0, 0.80, h));
+            col = mix(col, trailCol, intensity);
+            alpha = max(alpha, intensity * 0.85);
         }}
     }}
     fragColor = vec4(col, alpha);
 }}
 """, encoding="utf-8")
 
-    passthrough = shaders_dir / "passthrough.glsl"
-    if vm_mode and passthrough.is_file():
-        shutil.copyfile(passthrough, shaders_dir / "active.glsl")
-    else:
-        shutil.copyfile(shaders_dir / "idle.glsl", shaders_dir / "active.glsl")
+    # Enable the glowing neon cursor trail by default everywhere (blur disabled on VMs for speed)
+    shutil.copyfile(shaders_dir / "idle.glsl", shaders_dir / "active.glsl")
 
-    (xdg_cfg / "ghostty" / "config").write_text(f"""# Cyber-Ops Theme — Ghostty Configuration ({'VM Mode' if vm_mode else 'GPU Mode'})
+    (xdg_cfg / "ghostty" / "config").write_text(f"""# Cyber-Ops Theme — Ghostty Configuration ({'VM Optimized' if vm_mode else 'GPU Mode'})
 theme = cyber-ops
 background-opacity = 0.86
 background-blur = {'0' if vm_mode else '20'}
@@ -131,7 +131,7 @@ window-padding-balance = true
 window-decoration = true
 confirm-close-surface = false
 custom-shader = {shaders_dir}/active.glsl
-custom-shader-animation = {'false' if vm_mode else 'true'}
+custom-shader-animation = true
 """, encoding="utf-8")
 
 
