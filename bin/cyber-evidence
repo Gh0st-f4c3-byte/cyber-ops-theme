@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""
+Cyber-Ops Theme — Floating Always-on-Top Forensic Evidence HUD Widget (GTK3).
+Controls:
+  - Left-click + drag : Move widget anywhere over Browser / Burp Suite
+  - Right-click       : Edit Target / Scope, Compact/Full mode, Snap corners, Close
+  - CLI               : cyber-evidence [toggle|start|stop] [--compact]
+"""
+import datetime
+import os
+import re
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+PID_FILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "cyber-evidence.pid"
+STATE_FILE = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "cyber-ops" / "state"
+
+TEAM_PALETTES = {
+    "purple": {"neon": "#7c3aed", "bg": "rgba(7, 8, 13, 0.92)"},
+    "red":    {"neon": "#ff003c", "bg": "rgba(8, 6, 8, 0.92)"},
+    "blue":   {"neon": "#00e5ff", "bg": "rgba(5, 8, 15, 0.92)"},
+}
+
+
+def load_state():
+    st = {"alias": "operator", "team": "purple", "target": ""}
+    if not STATE_FILE.is_file():
+        return st
+    for line in STATE_FILE.read_text(encoding="utf-8", errors="ignore").splitlines():
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k == "CYBER_ALIAS" and v:
+            st["alias"] = v
+        elif k == "CYBER_TEAM" and v in TEAM_PALETTES:
+            st["team"] = v
+        elif k == "CYBER_TARGET":
+            st["target"] = v
+    return st
+
+
+def save_target(new_target: str):
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    clean = new_target.replace("\n", "").replace("\r", "").strip()
+    lines, found = [], False
+    if STATE_FILE.is_file():
+        for line in STATE_FILE.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("CYBER_TARGET="):
+                lines.append(f"CYBER_TARGET={clean}")
+                found = True
+            else:
+                lines.append(line)
+    if not found:
+        lines.append(f"CYBER_TARGET={clean}")
+    STATE_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def resolve_ip() -> str:
+    for iface in ("tun0", "tun1", "tap0", "wg0", "utun0"):
+        if Path(f"/sys/class/net/{iface}").exists():
+            try:
+                out = subprocess.check_output(
+                    ["ip", "-4", "-o", "addr", "show", "dev", iface],
+                    text=True, stderr=subprocess.DEVNULL, timeout=0.4,
+                )
+                m = re.search(r"inet\s+([0-9.]+)", out)
+                if m:
+                    return f"{iface}:{m.group(1)}"
+            except Exception:
+                pass
+    try:
+        out = subprocess.check_output(
+            ["ip", "-4", "route", "get", "1.1.1.1"],
+            text=True, stderr=subprocess.DEVNULL, timeout=0.4,
+        )
+        m = re.search(r"dev\s+(\S+)\s+src\s+([0-9.]+)", out)
+        if m:
+            return f"{m.group(1)}:{m.group(2)}"
+    except Exception:
+        pass
+    return "local"
+
+
+class EvidenceHUD(Gtk.Window):
+    def __init__(self, compact: bool = False):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.compact = compact
+        self.current_team = ""
+        self.css_provider = Gtk.CssProvider()
+
+        self.set_title("Cyber-Ops Evidence HUD")
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.stick()
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_resizable(False)
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual and screen.is_composited():
+            self.set_visual(visual)
+        self.set_app_paintable(True)
+
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, self.css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.connect("button-press-event", self.on_button_press)
+        self.connect("destroy", self.on_destroy)
+
+        self.box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.box.get_style_context().add_class("cyber-pill")
+        self.label = Gtk.Label()
+        self.label.set_use_markup(True)
+        self.box.pack_start(self.label, True, True, 4)
+        self.add(self.box)
+
+        self.update_hud()
+        self.show_all()
+        GLib.idle_add(lambda: self.snap_corner("bottom-right") or False)
+        GLib.timeout_add(1000, self.update_hud)
+
+    def apply_css(self, team: str):
+        pal = TEAM_PALETTES[team]
+        css = f"""
+        window {{ background-color: transparent; }}
+        .cyber-pill {{
+            background-color: {pal['bg']};
+            border: 1px solid #334155;
+            border-left: 3px solid {pal['neon']};
+            border-radius: 5px;
+            padding: 6px 12px;
+        }}
+        label {{
+            font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+            font-size: 10.5pt;
+        }}
+        """
+        self.css_provider.load_from_data(css.encode("utf-8"))
+        self.current_team = team
+
+    def update_hud(self) -> bool:
+        st = load_state()
+        if st["team"] != self.current_team:
+            self.apply_css(st["team"])
+        neon = TEAM_PALETTES[st["team"]]["neon"]
+        ts = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+        esc = GLib.markup_escape_text
+
+        if self.compact:
+            markup = f"<span foreground='{neon}' weight='bold'>◈</span> <span foreground='#e2e8f0' weight='bold'>{esc(ts)}</span>"
+            if st["target"]:
+                markup += f" <span foreground='#334155'>│</span> <span foreground='{neon}'>◎ {esc(st['target'])}</span>"
+        else:
+            net = resolve_ip()
+            markup = (
+                f"<span foreground='{neon}' weight='bold'>◈</span> "
+                f"<span foreground='#e2e8f0' weight='bold'>{esc(st['alias'])}</span> "
+                f"<span foreground='#334155'>│</span> "
+                f"<span foreground='#f8fafc'>{esc(ts)}</span> "
+                f"<span foreground='#334155'>│</span> "
+                f"<span foreground='#94a3b8'>{esc(net)}</span>"
+            )
+            if st["target"]:
+                markup += f" <span foreground='#334155'>→</span> <span foreground='{neon}' weight='bold'>◎ {esc(st['target'])}</span>"
+
+        self.label.set_markup(markup)
+        self.set_keep_above(True)
+        return True
+
+    def snap_corner(self, corner: str):
+        display = Gdk.Display.get_default()
+        if not display:
+            return
+        mon = display.get_primary_monitor() or display.get_monitor(0)
+        if not mon:
+            return
+        geom = mon.get_workarea()
+        w, h = self.get_size()
+        pad = 18
+        coords = {
+            "top-right":    (geom.x + geom.width - w - pad, geom.y + pad),
+            "top-left":     (geom.x + pad, geom.y + pad),
+            "bottom-left":  (geom.x + pad, geom.y + geom.height - h - pad),
+            "bottom-right": (geom.x + geom.width - w - pad, geom.y + geom.height - h - pad),
+        }
+        x, y = coords.get(corner, coords["bottom-right"])
+        self.move(max(0, x), max(0, y))
+
+    def on_button_press(self, _widget, event):
+        if event.button == 1:
+            self.begin_move_drag(event.button, int(event.x_root), int(event.y_root), event.time)
+            return True
+        if event.button == 3:
+            self.show_menu(event)
+            return True
+        return False
+
+    def show_menu(self, event):
+        menu = Gtk.Menu()
+        mi_tgt = Gtk.MenuItem(label="Set Target / Web Scope...")
+        mi_tgt.connect("activate", self.prompt_target)
+        menu.append(mi_tgt)
+
+        mi_mode = Gtk.MenuItem(label="Full Forensic Mode" if self.compact else "Compact Timestamp Mode")
+        mi_mode.connect("activate", lambda _w: (setattr(self, "compact", not self.compact), self.update_hud()))
+        menu.append(mi_mode)
+
+        menu.append(Gtk.SeparatorMenuItem())
+        for title, pos in (("Bottom-Right", "bottom-right"), ("Top-Right", "top-right"),
+                           ("Bottom-Left", "bottom-left"), ("Top-Left", "top-left")):
+            mi = Gtk.MenuItem(label=f"Snap: {title}")
+            mi.connect("activate", lambda _w, p=pos: self.snap_corner(p))
+            menu.append(mi)
+
+        menu.append(Gtk.SeparatorMenuItem())
+        mi_quit = Gtk.MenuItem(label="Close Widget")
+        mi_quit.connect("activate", lambda _w: Gtk.main_quit())
+        menu.append(mi_quit)
+        menu.show_all()
+        menu.popup_at_pointer(event)
+
+    def prompt_target(self, _widget):
+        st = load_state()
+        dlg = Gtk.Dialog(title="Set Evidence Target", transient_for=self, flags=0)
+        dlg.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OK, Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        box = dlg.get_content_area()
+        box.set_spacing(8)
+        for m in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{m}")(10)
+        box.add(Gtk.Label(label="Target IP, Domain, or URL (empty to clear):"))
+        entry = Gtk.Entry()
+        entry.set_text(st["target"])
+        entry.set_activates_default(True)
+        box.add(entry)
+        dlg.show_all()
+        if dlg.run() == Gtk.ResponseType.OK:
+            save_target(entry.get_text())
+            self.update_hud()
+        dlg.destroy()
+
+    def on_destroy(self, _widget):
+        try:
+            if PID_FILE.is_file() and int(PID_FILE.read_text().strip()) == os.getpid():
+                PID_FILE.unlink()
+        except Exception:
+            pass
+        Gtk.main_quit()
+
+
+def stop_existing() -> bool:
+    if not PID_FILE.is_file():
+        return False
+    try:
+        os.kill(int(PID_FILE.read_text().strip()), signal.SIGTERM)
+        PID_FILE.unlink(missing_ok=True)
+        return True
+    except Exception:
+        PID_FILE.unlink(missing_ok=True)
+        return False
+
+
+def main():
+    args = sys.argv[1:]
+    compact = "--compact" in args
+    cmd = next((a for a in args if not a.startswith("-")), "toggle")
+
+    if cmd == "stop":
+        stop_existing()
+        return
+    if cmd == "toggle" and stop_existing():
+        return
+    if cmd == "start":
+        stop_existing()
+
+    if "--foreground" not in args:
+        subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "run", "--foreground"] + (["--compact"] if compact else []),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        return
+
+    PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    signal.signal(signal.SIGTERM, lambda *_: GLib.idle_add(Gtk.main_quit))
+    EvidenceHUD(compact=compact)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

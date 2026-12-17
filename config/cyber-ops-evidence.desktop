@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Cyber-Ops Evidence HUD
+Comment=Toggle floating Always-on-Top Forensic Timestamp & Target Widget
+Exec=cyber-evidence toggle
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Security;Utility;GTK;
+StartupNotify=false

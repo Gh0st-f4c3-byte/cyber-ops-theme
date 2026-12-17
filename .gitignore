@@ -1,0 +1,8 @@
+# Local runtime / temporary files
+ghostty/shaders/active.glsl
+ghostty/shaders/.active.glsl.*
+__pycache__/
+*.py[cod]
+*.backup.*
+*.bak
+.DS_Store
