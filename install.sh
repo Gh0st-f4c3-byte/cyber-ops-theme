@@ -139,6 +139,7 @@ if (( INSTALL_DEPS == 1 )); then
     APT_PKGS=(zsh tmux fzf bat curl wget unzip xz-utils tar fontconfig git ca-certificates
               python3 python3-gi gir1.2-gtk-3.0 rofi plymouth plymouth-themes dbus-x11 dconf-cli libglib2.0-bin)
     [[ "$DE_NAME" == *XFCE* || "$OS_ID" == "kali" ]] && APT_PKGS+=(xfce4-genmon-plugin)
+    [[ "$DE_NAME" == *GNOME* || "$OS_ID" == "ubuntu" ]] && APT_PKGS+=(gnome-shell-extensions)
     apt-cache show ghostty >/dev/null 2>&1 && APT_PKGS+=(ghostty)
 
     DEBIAN_FRONTEND=noninteractive run_sudo apt-get install -y -qq "${APT_PKGS[@]}" || {

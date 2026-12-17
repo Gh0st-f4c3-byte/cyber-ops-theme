@@ -382,6 +382,11 @@ set-team() {
   if [[ -x "$_CYBER_SHARE_DIR/bin/render-theme.py" ]]; then
     python3 "$_CYBER_SHARE_DIR/bin/render-theme.py" --team "$CYBER_TEAM" --alias "$CYBER_ALIAS"
   fi
+  local ut_schema="/usr/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com/schemas"
+  if [[ -d "$ut_schema" ]] && (( $+commands[gsettings] )); then
+    command gsettings --schemadir "$ut_schema" set org.gnome.shell.extensions.user-theme name '' 2>/dev/null || true
+    command gsettings --schemadir "$ut_schema" set org.gnome.shell.extensions.user-theme name 'Cyber-Ops' 2>/dev/null || true
+  fi
   command cyber-ops-next-wallpaper >/dev/null 2>&1 || true
   _cyber_reload_ghostty
   command tmux source-file "$HOME/.tmux.conf" >/dev/null 2>&1 || true

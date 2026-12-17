@@ -42,6 +42,12 @@ if [[ "$MODE" == "--restore" ]]; then
     [[ -n "${OLD_FAV_APPS:-}" ]]     && gsettings set org.gnome.shell favorite-apps "$OLD_FAV_APPS" 2>/dev/null || true
     gsettings reset org.gnome.shell.extensions.dash-to-dock dock-position 2>/dev/null || true
     gsettings reset org.gnome.shell.extensions.dash-to-dock extend-height 2>/dev/null || true
+    gsettings reset org.gnome.desktop.wm.keybindings switch-windows 2>/dev/null || true
+    gsettings reset org.gnome.desktop.wm.keybindings switch-applications 2>/dev/null || true
+    USER_THEME_SCHEMA="/usr/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com/schemas"
+    if [[ -d "$USER_THEME_SCHEMA" ]]; then
+      gsettings --schemadir "$USER_THEME_SCHEMA" reset org.gnome.shell.extensions.user-theme name 2>/dev/null || true
+    fi
     rm -f "$XDG_CFG/xdg-terminals.list"
   fi
   exit 0
@@ -88,6 +94,32 @@ if gsettings list-schemas 2>/dev/null | grep -q 'org.gnome.shell.extensions.dash
   gsettings set org.gnome.shell.extensions.dash-to-dock custom-theme-customize-running-dots true 2>/dev/null || true
   gsettings set org.gnome.shell.extensions.dash-to-dock custom-theme-running-dots-color "$DOT_HEX" 2>/dev/null || true
 fi
+
+# Activate native Cyber-Ops GNOME Shell User Theme (Top Bar, Dock, Menus & Wayland Alt+Tab HUD)
+USER_THEME_UUID="user-theme@gnome-shell-extensions.gcampax.github.com"
+USER_THEME_SCHEMA="/usr/share/gnome-shell/extensions/${USER_THEME_UUID}/schemas"
+if [[ -d "$USER_THEME_SCHEMA" ]]; then
+  gsettings set org.gnome.shell disable-user-extensions false 2>/dev/null || true
+  command -v gnome-extensions >/dev/null 2>&1 && gnome-extensions enable "$USER_THEME_UUID" 2>/dev/null || true
+  python3 - "$USER_THEME_UUID" <<'PY' 2>/dev/null || true
+import ast, subprocess, sys
+uuid = sys.argv[1]
+raw = subprocess.check_output(["gsettings", "get", "org.gnome.shell", "enabled-extensions"], text=True).strip()
+if raw.startswith("@as "): raw = raw[4:].strip()
+exts = ast.literal_eval(raw) if raw else []
+if isinstance(exts, list) and uuid not in exts:
+    exts.append(uuid)
+    subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", repr(exts)], check=False)
+PY
+  # Toggle reset -> Cyber-Ops so running GNOME Shell reloads CSS immediately
+  gsettings --schemadir "$USER_THEME_SCHEMA" set org.gnome.shell.extensions.user-theme name '' 2>/dev/null || true
+  gsettings --schemadir "$USER_THEME_SCHEMA" set org.gnome.shell.extensions.user-theme name 'Cyber-Ops' 2>/dev/null || true
+fi
+
+# Direct per-window Alt+Tab switching inside our Cyberpunk GNOME Shell HUD
+gsettings set org.gnome.desktop.wm.keybindings switch-windows "['<Alt>Tab']" 2>/dev/null || true
+gsettings set org.gnome.desktop.wm.keybindings switch-windows-backward "['<Shift><Alt>Tab']" 2>/dev/null || true
+gsettings set org.gnome.desktop.wm.keybindings switch-applications "['<Super>Tab']" 2>/dev/null || true
 
 # Global Ctrl+Alt+E shortcut for floating Web Evidence HUD
 python3 - "$HUD_BIN_DIR/cyber-evidence" <<'PY' 2>/dev/null || true

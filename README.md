@@ -74,7 +74,7 @@ Choose your own `--alias` and `--team` (`blue`, `red`, or `purple`):
 | :--- | :--- |
 | `Ctrl + Alt + T` | Open Ghostty terminal. |
 | `Ctrl + Alt + E` | Toggle the floating Evidence HUD widget (left-drag to move, right-click for menu). |
-| `Alt + Tab` / `Super + Tab` | Open the minimalist `rofi` window switcher (Kali XFCE). |
+| `Alt + Tab` / `Super + Tab` | Open the Cyber-Ops HUD window switcher (native GNOME Shell theme on Ubuntu, `rofi` on Kali XFCE). |
 | `Alt + Arrow Keys` | Switch panes inside `tmux`. |
 
 ---

@@ -145,7 +145,8 @@ def write_omp(xdg_cfg: Path, t: dict):
         "console_title_template": "{{ if .Env.CYBER_ALIAS }}{{ .Env.CYBER_ALIAS }}{{ else }}operator{{ end }} // {{ .Folder }}",
         "palette": {
             "bg": t["bg"], "frame": t["frame"], "neon": t["primary"],
-            "alert": t["alert"], "text": "#e2e8f0", "slate": "#94a3b8", "muted": "#64748b",
+            "amber": "#f59e0b", "alert": t["alert"],
+            "text": "#e2e8f0", "slate": "#94a3b8", "muted": "#64748b",
         },
         "transient_prompt": {
             "background": "transparent",
@@ -195,8 +196,11 @@ def write_omp(xdg_cfg: Path, t: dict):
                     },
                     {
                         "type": "executiontime", "style": "plain", "foreground": "p:slate",
-                        "properties": {"threshold": 1500, "style": "austin", "always_enabled": False},
-                        "template": "<p:frame>⟦</> {{ .FormattedMs }} <p:frame>⟧</> ",
+                        "foreground_templates": [
+                            "{{ if ge .Ms 1000 }}p:amber{{ end }}"
+                        ],
+                        "properties": {"threshold": 0, "style": "austin", "always_enabled": True},
+                        "template": "<p:frame>⟦</> {{ if ge .Ms 1000 }}<p:amber>⏱ {{ .FormattedMs }}</>{{ else }}<p:neon>⏱</> <p:slate>{{ .FormattedMs }}</>{{ end }} <p:frame>⟧</> ",
                     },
                     {
                         "type": "status", "style": "plain", "foreground": "p:muted",
@@ -373,6 +377,139 @@ set -g status-right "#( tgt=$(awk -F= '$1==\"CYBER_TARGET\"{{print $2}}' ${{XDG_
 """, encoding="utf-8")
 
 
+def write_gnome_shell_theme(home: Path, t: dict):
+    """Generate native GNOME Shell User Theme (Top Bar, Dock, Quick Settings & Wayland Alt+Tab HUD)."""
+    gs_dir = home / ".themes" / "Cyber-Ops" / "gnome-shell"
+    gs_dir.mkdir(parents=True, exist_ok=True)
+    (gs_dir / "gnome-shell.css").write_text(f"""/* Cyber-Ops Theme — Native GNOME Shell Override ({t['badge']}) */
+@import url("resource:///org/gnome/shell/theme/gnome-shell-dark.css");
+
+stage {{
+  font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+}}
+
+/* Top Bar — Obsidian Black + Team Neon Bottom Hairline */
+#panel {{
+  background-color: rgba(5, 7, 12, 0.94);
+  border-bottom: 1.5px solid rgba({t['primary_rgb']}, 0.68);
+  height: 30px;
+  font-weight: 600;
+}}
+#panel .panel-button {{
+  color: #e2e8f0;
+  border-radius: 4px;
+}}
+#panel .panel-button:hover,
+#panel .panel-button:active,
+#panel .panel-button:checked {{
+  background-color: rgba({t['primary_rgb']}, 0.18);
+  color: {t['primary']};
+  box-shadow: inset 0 -2px 0 {t['primary']};
+}}
+#panel .clock {{
+  color: #f8fafc;
+  letter-spacing: 0.5px;
+}}
+
+/* Native Wayland Alt+Tab / Super+Tab Cyberpunk Window Switcher */
+.switcher-popup {{
+  padding: 10px;
+  spacing: 12px;
+}}
+.switcher-list {{
+  background-color: rgba(5, 8, 15, 0.94);
+  border: 1.5px solid rgba({t['primary_rgb']}, 0.85);
+  border-radius: 10px;
+  padding: 18px;
+  box-shadow: 0 0 28px rgba({t['primary_rgb']}, 0.22), 0 12px 32px rgba(0, 0, 0, 0.85);
+  color: #e2e8f0;
+}}
+.switcher-list .item-box {{
+  border-radius: 8px;
+  padding: 10px;
+  border: 1px solid transparent;
+}}
+.switcher-list .item-box:selected,
+.switcher-list .item-box:focus,
+.switcher-list .item-box:hover {{
+  background-color: {t['sel']};
+  border: 1.5px solid {t['primary']};
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba({t['primary_rgb']}, 0.30);
+}}
+.switcher-list .switcher-list-item-container {{
+  spacing: 12px;
+}}
+
+/* Floating Bottom Dock Glass Pod */
+#dash .dash-background {{
+  background-color: rgba(5, 8, 15, 0.88);
+  border: 1px solid rgba({t['primary_rgb']}, 0.62);
+  border-radius: 14px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.78);
+}}
+.dash-label {{
+  background-color: {t['surface']};
+  border: 1px solid rgba({t['primary_rgb']}, 0.70);
+  color: #e2e8f0;
+  border-radius: 5px;
+}}
+
+/* Menus, Quick Settings, Calendar, Notifications & OSD */
+.popup-menu-content,
+.quick-settings,
+.osd-window,
+.modal-dialog {{
+  background-color: rgba(7, 9, 16, 0.96);
+  border: 1px solid rgba({t['primary_rgb']}, 0.55);
+  border-radius: 10px;
+  color: #e2e8f0;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.80);
+}}
+.quick-toggle {{
+  background-color: {t['card']};
+  border: 1px solid rgba(51, 65, 85, 0.55);
+  color: #cbd5e1;
+}}
+.quick-toggle:checked,
+.quick-toggle:checked:hover {{
+  background-color: {t['sel']};
+  border: 1px solid {t['primary']};
+  color: {t['primary']};
+}}
+.popup-menu-item:hover,
+.popup-menu-item:focus {{
+  background-color: rgba({t['primary_rgb']}, 0.20);
+  color: #ffffff;
+}}
+.message {{
+  background-color: {t['card']};
+  border: 1px solid rgba({t['primary_rgb']}, 0.35);
+  border-radius: 8px;
+}}
+.search-entry {{
+  background-color: {t['surface']};
+  border: 1px solid rgba(51, 65, 85, 0.80);
+  border-radius: 8px;
+  color: #e2e8f0;
+}}
+.search-entry:focus {{
+  border: 1.5px solid {t['primary']};
+  box-shadow: 0 0 12px rgba({t['primary_rgb']}, 0.25);
+}}
+.workspace-thumbnail-indicator {{
+  border: 2px solid {t['primary']};
+  border-radius: 4px;
+}}
+.window-caption {{
+  background-color: {t['surface']};
+  border: 1px solid {t['primary']};
+  color: #e2e8f0;
+  border-radius: 6px;
+}}
+""", encoding="utf-8")
+
+
 def main():
     p = argparse.ArgumentParser(description="Render Cyber-Ops Theme files.")
     p.add_argument("--team", default="purple", choices=["purple", "red", "blue"])
@@ -387,6 +524,7 @@ def main():
     write_ghostty(xdg_cfg, t, vm_mode)
     write_omp(xdg_cfg, t)
     write_gtk(xdg_cfg, t)
+    write_gnome_shell_theme(home, t)
     write_firefox(home, t)
     write_rofi(xdg_cfg, t, args.alias)
     write_tmux(home, t)
